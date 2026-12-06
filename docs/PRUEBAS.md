@@ -68,6 +68,8 @@ El esquema impone `ProfileId = 1` mediante clave primaria y restricciones CHECK.
 
 La corrección está en el commit `99a46c34eb7b35bcf742ae920452c1d5b59f72d2` de la rama `testing-debugging`. GitHub Actions ejecutó el workflow `Nexus Copy CI` en la rama `testing-debugging` (run 45355839846) y completó correctamente restauración, compilación Release, publicación Windows y carga del artefacto. Esto valida la compilación y el empaquetado, no los casos de interfaz ni la conexión a SQL Server. No se marca como aprobada una prueba que no se haya ejecutado.
 
+La ampliación de consistencia se integró en `main` con el commit `e2779bfff459d21de2f735eb55a253b95f844632`. GitHub Actions run `47717434903` terminó correctamente y generó el artefacto `NexusCopy-Windows`. El run valida restauración, compilación Release y publicación del ejecutable; no ejecuta los escenarios manuales SQL descritos abajo.
+
 ## Integración
 
 El pull request #1 se integró en `main` mediante squash después de la compilación correcta de GitHub Actions. Commit integrado: `e81c82352cd9d8d980bd5427ff882d6ca0658727`. Los casos manuales de base de datos siguen pendientes.
