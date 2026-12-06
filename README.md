@@ -82,6 +82,8 @@ El juego sintetiza una banda sonora original de fantasía con energía de anime:
 
 El progreso y las partidas se guardan **exclusivamente en SQL Server**, en la base `NexusCopyDb`. El perfil usa `dbo.HunterProgress`; las partidas usan `dbo.ExpeditionSave` y sus tablas relacionadas para fragmentos, centinelas y trampas. SQL Server LocalDB es la conexión predeterminada. Al iniciar, el juego crea las tablas necesarias si aún no existen. No usa archivos JSON ni otro almacenamiento para el progreso o las partidas. Si SQL Server no está instalado, iniciado o accesible, el juego muestra un error y no inicia una partida que no pueda guardar.
 
+La persistencia actual es de un solo perfil fijo (`ProfileId = 1`) y una expedición activa. El guardado y el borrado de la expedición son transaccionales; la carga lee la fila principal y los datos secundarios con aislamiento Serializable. Si una operación falla, se intenta rollback y se conserva el error original. Al otorgar recompensas, los contadores en memoria se revierten si falla el guardado. La descripción de límites, consistencia y pruebas SQL pendientes está en [ARQUITECTURA.md](docs/ARQUITECTURA.md) y [PRUEBAS.md](docs/PRUEBAS.md).
+
 La aplicación y su esquema SQL se implementan en C#. Al iniciarla, crea la base y sus tablas si la cuenta tiene permisos. Como alternativa de reconstrucción manual, ejecuta `sql/001-crear-nexuscopy.sql` en SQL Server Management Studio con una cuenta que pueda crear la base y las tablas. Si vas a compilar desde Visual Studio, asegúrate de restaurar los paquetes NuGet y de tener iniciada la instancia `MSSQLLocalDB`.
 
 Para una instancia de SQL Server distinta, define `NEXUS_SQLSERVER_CONNECTION` antes de iniciar el juego. Ejemplo para SQL Server Express:

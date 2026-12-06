@@ -55,6 +55,16 @@ Los nombres del cazador, clase, título y habilidad vienen de `HunterCatalog`. E
 
 El esquema se mantiene en `src/Database/SqlServerSchema.cs`; el acceso a los datos está en `src/Data/ProgressStore.cs`. No hace falta un script externo para crear la base.
 
+### Consistencia, errores y alcance del perfil
+
+`SaveExpedition` actualiza la fila principal y reemplaza fragmentos, enemigos y trampas dentro de una transacción SQL. Solo confirma después de insertar todos los registros secundarios; ante una excepción intenta revertir la transacción y conserva el error original. `DeleteExpedition` aplica la misma regla a los cuatro borrados. `LoadExpedition` lee el estado principal y sus colecciones dentro de una transacción `Serializable`, para no mezclar una fila principal de una versión con detalles de otra mientras otro cliente guarda.
+
+`Complete` calcula y valida los nuevos contadores antes de asignarlos al perfil en memoria. Si la escritura del perfil falla, restaura experiencia, créditos, mazmorras completadas y récord anteriores. Los errores de SQL se traducen a un mensaje de conexión; si el rollback también falla, el error secundario queda adjunto al error original para diagnóstico.
+
+Esta versión usa deliberadamente el único `ProfileId = 1`; las restricciones del esquema rechazan otros identificadores. Por eso todas las instalaciones que apuntan a la misma base comparten un perfil y una sola expedición activa. No es multiusuario ni conserva partidas separadas por persona. Para agregar perfiles habrá que migrar las claves primarias y foráneas, quitar la restricción de perfil fijo y recibir el identificador de jugador en cada operación de `ProgressStore`. Las lecturas y transacciones mejoran la coherencia de la implementación actual, pero no sustituyen claves foráneas en tablas secundarias ni una prueba concurrente en SQL Server.
+
+Las pruebas de rollback ante fallo inducido, lectura simultánea a una escritura y concurrencia entre perfiles se especifican en `PRUEBAS.md`, pero siguen pendientes de ejecución manual contra una instancia SQL Server.
+
 ## Recursos y cambios
 
 El logo y el icono de Windows siguen la identidad visual de NEXUS. Los mapas, personajes y jefes propios de Nexus Copy permanecen en sus subcarpetas de `assets/`.
