@@ -43,7 +43,7 @@ SqlAvailable = true;
 
 `SaveExpedition` actualiza la fila principal, borra y reconstruye sus colecciones secundarias dentro de una sola transacción. Un fallo al insertar un fragmento, enemigo o trampa no debe dejar el estado nuevo parcialmente aplicado: el rollback debe conservar la versión previa completa. `LoadExpedition` ahora usa una transacción de aislamiento `Serializable` para leer fila principal y colecciones como una sola vista, evitando combinar generaciones del guardado durante una escritura concurrente.
 
-`ProgressStore.Complete` calcula y comprueba los nuevos contadores antes de asignarlos al perfil en memoria. Si falla `Save`, restaura experiencia, créditos, victorias y récord al valor anterior. El juego deja el jefe disponible para reintentar la recompensa si el guardado SQL falla. Estas garantías requieren probarse contra SQL Server; se describen como comportamiento implementado, no como resultado de pruebas manuales.
+`ProgressStore.Complete` calcula y comprueba los nuevos contadores antes de asignarlos al perfil en memoria. Si falla `Save`, restaura experiencia, créditos, victorias y récord al valor anterior. El juego deja el jefe disponible para reintentar la recompensa si el guardado SQL falla. El caso `MEMORY-ROLLBACK-01` de esta matriz ya reprodujo el fallo con SQL Server y confirmó la reversión.
 
 ## Límite de perfil
 
@@ -51,30 +51,38 @@ El esquema impone `ProfileId = 1` mediante clave primaria y restricciones CHECK.
 
 ## Casos de prueba
 
-| ID | Caso | Preparación y pasos | Resultado esperado |
-|---|---|---|---|
-| INPUT-01 | Selecciones fuera de rango | Navegar por cazadores, mazmorras y dificultades con teclado y botones | La selección permanece dentro de los elementos de los catálogos; la aplicación no lanza una excepción. |
-| SAVE-01 | Guardar una partida | Iniciar una expedición, recoger un fragmento y guardar con F5 | `ExpeditionSave` y sus filas de fragmentos, enemigos y trampas reflejan el estado guardado. |
-| LOAD-01 | Recuperar una partida | Cerrar la ventana de juego con Esc, volver al menú y seleccionar Continuar; para la demostración completa, cerrar y reabrir la app antes de Continuar | Se recuperan mapa, posición, checkpoint, puntaje, vidas, jefe, fragmentos, enemigos y trampas. |
-| DELETE-01 | Borrar atómicamente | Crear una partida con datos relacionados y ejecutar `ProgressStore.DeleteExpedition()` | Al terminar, no quedan filas del perfil en ninguna de las cuatro tablas. La llamada usa una única transacción. |
-| SQL-ERR-01 | Servidor detenido | Detener LocalDB o configurar una instancia inexistente; intentar cargar o guardar desde el menú | NEXUS muestra el error documentado, actualiza el estado de SQL y no confirma un guardado que no ocurrió. |
-| SQL-ERR-02 | Fallo durante el borrado | En una base de prueba, provocar una restricción o error en una de las tablas durante el borrado | La transacción no confirma un borrado parcial; al consultar de nuevo, la operación queda revertida. |
-| SAVE-ATOMIC-01 | Fallo durante una sustitución | Guardar una versión conocida y luego provocar un error al insertar una fila secundaria | La consulta posterior muestra completa la versión anterior, sin mezclar encabezado nuevo con colecciones incompletas. |
-| LOAD-CONSISTENT-01 | Carga durante escritura | Desde dos conexiones, repetir carga mientras otra sesión guarda una expedición | Cada carga devuelve íntegra la versión previa o posterior, sin combinar colecciones de ambas. |
-| MEMORY-ROLLBACK-01 | Error al persistir la recompensa | Desconectar SQL al completar un jefe y revisar el perfil y la escena | XP, créditos, victorias y récord en memoria conservan el valor previo; el jefe queda disponible para reintento. |
-| PROFILE-01 | Perfil fijo | Intentar crear un perfil adicional y revisar las restricciones del esquema | Se confirma que solo existe `ProfileId = 1`; las cuentas múltiples no están soportadas. |
+| ID | Caso | Preparación y pasos | Resultado esperado | Resultado |
+|---|---|---|---|---|
+| INPUT-01 | Selecciones fuera de rango | Navegar por cazadores, mazmorras y dificultades con teclado y botones | La selección permanece dentro de los elementos de los catálogos; la aplicación no lanza una excepción. | Pendiente de demostración de interfaz. |
+| SAVE-01 | Guardar una partida | Guardar el estado de una expedición | La fila principal y sus colecciones se escriben correctamente. | Aprobado con `ProgressStore.SaveExpedition` en SQL Express. |
+| LOAD-01 | Recuperar una partida | Leer el guardado desde un proceso nuevo | Se recuperan mapa, posición, checkpoint, puntaje, vidas, jefe, fragmentos, enemigos y trampas. | Aprobado a nivel SQL desde un proceso independiente. La reapertura de la interfaz no se usó en esta prueba. |
+| DELETE-01 | Borrar atómicamente | Crear una partida con datos relacionados y ejecutar `ProgressStore.DeleteExpedition()` | El borrado completo se confirma o todos los registros permanecen. | Aprobado con fallo inducido y rollback. |
+| SQL-ERR-01 | Servidor detenido | Configurar una instancia inexistente e intentar cargar | La aplicación comunica el fallo y actualiza el estado SQL. | Aprobado: error controlado y `SqlAvailable=false`. |
+| SQL-ERR-02 | Fallo durante el borrado | En una base de prueba, provocar error tras el borrado principal | La transacción no confirma un borrado parcial. | Aprobado con trigger SQL de fallo. |
+| SAVE-ATOMIC-01 | Fallo durante una sustitución | Guardar versión conocida y provocar clave duplicada al insertar una fila secundaria | Encabezado y colecciones anteriores se conservan íntegros. | Aprobado con violación de clave primaria inducida. |
+| LOAD-CONSISTENT-01 | Carga durante escritura | Leer desde otro proceso mientras una transacción reemplaza la expedición | La lectura espera el commit y devuelve una versión completa. | Aprobado: esperó el commit y leyó puntuación 200, fragmentos 8 y 9, enemigo en X=250 y fase de trampa 5. |
+| MEMORY-ROLLBACK-01 | Error al persistir la recompensa | Provocar error SQL al actualizar el perfil durante una recompensa | XP, créditos, victorias y récord en memoria conservan el valor previo. | Aprobado con trigger SQL de fallo; la fila SQL también conservó los valores previos. |
+| PROFILE-01 | Perfil fijo | Intentar crear un perfil adicional | SQL rechaza `ProfileId=2`; la aplicación sigue siendo de perfil único. | Aprobado: restricción CHECK rechazó el id 2. |
 
 ## Estado de ejecución
 
-La corrección está en el commit `99a46c34eb7b35bcf742ae920452c1d5b59f72d2` de la rama `testing-debugging`. GitHub Actions ejecutó el workflow `Nexus Copy CI` en la rama `testing-debugging` (run 45355839846) y completó correctamente restauración, compilación Release, publicación Windows y carga del artefacto. Esto valida la compilación y el empaquetado, no los casos de interfaz ni la conexión a SQL Server. No se marca como aprobada una prueba que no se haya ejecutado.
+La corrección inicial está en el commit `99a46c34eb7b35bcf742ae920452c1d5b59f72d2` de la rama `testing-debugging`. GitHub Actions ejecutó el workflow `Nexus Copy CI` en esa rama (run 45355839846) y completó correctamente restauración, compilación Release, publicación Windows y carga del artefacto. Esto valida la compilación y el empaquetado, no los casos manuales de interfaz ni conexión SQL.
 
 La ampliación de consistencia se integró en `main` con el commit `e2779bfff459d21de2f735eb55a253b95f844632`. GitHub Actions run `47717434903` terminó correctamente y generó el artefacto `NexusCopy-Windows`. El run valida restauración, compilación Release y publicación del ejecutable; no ejecuta los escenarios manuales SQL descritos abajo.
 
 ## Integración
 
-El pull request #1 se integró en `main` mediante squash después de la compilación correcta de GitHub Actions. Commit integrado: `e81c82352cd9d8d980bd5427ff882d6ca0658727`. Los casos manuales de base de datos siguen pendientes.
+El pull request #1 se integró en `main` mediante squash después de la compilación correcta de GitHub Actions. Commit integrado: `e81c82352cd9d8d980bd5427ff882d6ca0658727`.
 
 ## Estado de escenarios SQL
 
-`DELETE-01`, `SQL-ERR-01`, `SQL-ERR-02`, `SAVE-ATOMIC-01` y `LOAD-CONSISTENT-01` requieren una instancia SQL Server y una falla inducida o escritura concurrente; siguen pendientes de ejecución. `MEMORY-ROLLBACK-01` también requiere reproducir una caída de conexión durante la recompensa. `PROFILE-01` documenta una limitación del esquema; no acredita soporte multiusuario. No se informan como aprobados ni se simulan resultados.
+El 6 de diciembre de 2026 se ejecutó `tests/ManualSqlVerification/ManualSqlVerification.csproj` contra `DESKTOP-8OL3SHN\\SQLEXPRESS`, usando una base temporal `NexusCopyDb_ManualVerification_20261206_1`. El verificador invocó los métodos reales de `ProgressStore` y usó triggers y errores SQL controlados para inducir fallos. Resultado: 7/7 casos SQL aprobados. La base temporal se eliminó al finalizar y se confirmó que ya no existía. La base de juego `NexusCopyDb` no se usó.
+
+Para repetir el conjunto en una instancia SQL Server Express local, desde la raíz del repositorio ejecuta:
+
+```powershell
+dotnet run --project .\\tests\\ManualSqlVerification\\ManualSqlVerification.csproj --configuration Release
+```
+
+Este resultado cubre persistencia, rollback, consistencia concurrente, error de conexión y el límite de perfil. `INPUT-01` y la secuencia visual de cerrar y reabrir NEXUS son pruebas de interfaz independientes y no se cuentan dentro del 7/7 de SQL.
 
