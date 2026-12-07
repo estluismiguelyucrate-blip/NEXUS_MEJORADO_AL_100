@@ -94,3 +94,51 @@ dotnet run --project .\NexusCopia.csproj
 ```
 
 El usuario de Windows debe tener permiso para crear la base la primera vez. La configuración y los guardados se ejecutan desde el cliente C# de SQL Server; el proyecto no necesita scripts Python ni SQL externos para iniciar.
+
+## Preparación QA — Release Candidate 1
+
+Versión candidata: **v1.0.0-rc.1**. NEXUS es una aplicación Windows Forms para Windows; requiere **.NET 10 Desktop Runtime** (o Visual Studio con el SDK .NET 10) y SQL Server LocalDB o SQL Server Express iniciado. La aplicación crea `NexusCopyDb` y las tablas al arrancar si el usuario de Windows tiene permisos para hacerlo.
+
+### Instalación y primera ejecución
+
+1. Descarga `NexusCopy-Windows-v1.0.0-rc.1.zip` desde la sección [Releases](https://github.com/estluismiguelyucrate-blip/NEXUS_MEJORADO_AL_100/releases).
+2. Extrae todo el ZIP en una carpeta local y ejecuta `NexusCopia.exe`. No ejecutes el EXE dentro de la vista previa del archivo comprimido.
+3. Para SQL Express, configura antes `NEXUS_SQLSERVER_CONNECTION` en PowerShell y usa la misma base `NexusCopyDb`:
+
+```powershell
+$env:NEXUS_SQLSERVER_CONNECTION = "Server=.\SQLEXPRESS;Initial Catalog=NexusCopyDb;Integrated Security=True;TrustServerCertificate=True;Connect Timeout=15"
+.\NexusCopia.exe
+```
+
+Si falta SQL Server o no conecta, confirma que la instancia está iniciada y que la cuenta tiene permisos para crear la base. El mensaje de conexión de NEXUS se presenta al intentar cargar el perfil o comenzar. No se incluyen contraseñas ni credenciales en el repositorio. Para reconstruir la base manualmente, ejecuta `sql/001-crear-nexuscopy.sql` con una cuenta autorizada.
+
+### Funciones para evaluación
+
+- Selección de cazadores, mazmorras y dificultad; controles de movimiento, salto, habilidad, música y guardado descritos arriba.
+- Guardado manual con `F5` y `Esc`; checkpoints y victoria de jefes también guardan automáticamente.
+- Recuperación con **Continuar** y consulta del perfil con **Progreso**.
+- Persistencia SQL de perfil, posición, checkpoint, vidas, puntaje, enemigos, fragmentos y trampas.
+- Sin registro de usuario: se usa un perfil fijo (`ProfileId=1`) por base de datos.
+
+### Compilación desde un clon limpio
+
+Requiere Git y .NET 10 SDK/Visual Studio 2022 actualizado con desarrollo de escritorio .NET. Desde una carpeta nueva:
+
+```powershell
+git clone https://github.com/estluismiguelyucrate-blip/NEXUS_MEJORADO_AL_100.git
+cd NEXUS_MEJORADO_AL_100
+dotnet restore .\NexusCopy.sln
+dotnet build .\NexusCopy.sln --configuration Release
+dotnet run --project .\NexusCopia.csproj --configuration Release
+```
+
+También se puede abrir `NexusCopy.sln` en Visual Studio, esperar la restauración NuGet y ejecutar `NexusCopia`. El script SQL reconstruye el esquema: `sql/001-crear-nexuscopy.sql`. Los siete escenarios de integración SQL pueden repetirse contra una instancia de pruebas con `dotnet run --project .\tests\ManualSqlVerification\ManualSqlVerification.csproj --configuration Release`. La suite crea y elimina su propia base temporal; no apunta a `NexusCopyDb`.
+
+### Pruebas y limitaciones conocidas
+
+El verificador SQL pasó **7/7** escenarios en SQL Server Express el 6 de diciembre de 2026: perfil fijo, guardado atómico, lectura consistente durante escritura, borrado con rollback, rollback en memoria al fallar la recompensa y conexión inaccesible. La base temporal fue eliminada y la base de juego no fue usada. La compilación Release del commit probado también pasó en GitHub Actions.
+
+Quedan como comprobaciones visuales manuales: límites de selección por teclado y controles, y guardar desde la interfaz, cerrar NEXUS, abrirlo de nuevo y usar **Continuar**. Están registradas en [Issue #4](https://github.com/estluismiguelyucrate-blip/NEXUS_MEJORADO_AL_100/issues/4) y en [docs/PRUEBAS.md](docs/PRUEBAS.md). El producto aún admite un solo perfil por base de datos. Para una prueba real de recuperación, cerrar y volver a iniciar desde el mismo entorno SQL y base configurada.
+
+Los commits recientes y el estado de CI están en [Actions](https://github.com/estluismiguelyucrate-blip/NEXUS_MEJORADO_AL_100/actions). Las dependencias instaladas son .NET 10 Desktop Runtime, SQL Server LocalDB/Express y, para clonar/compilar, Git y .NET 10 SDK o Visual Studio.
+
